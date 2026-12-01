@@ -4,7 +4,7 @@ Fourteen playful 3D worlds to explore in your browser, built with Three.js.
 
 - **[Beach World](https://brendansudol.github.io/little-tide/)** — walk along the shore, swim with shrimp, pet stingrays, and dive at the striped buoy to meet Finn the friendly shark.
 - **[Candy World](https://brendansudol.github.io/little-tide/candy/)** — explore lollipop forests and bounce on marshmallows. Walk through the Candy Castle gate to play tag with Sugarella, the crowned candy monster. The mint arch leads back outside.
-- **[Impossible Golf](https://brendansudol.github.io/little-tide/golf/)** — six holes connected by underground tubes, with a spinning golf-club windmill that sends you flying.
+- **[Impossible Golf](https://brendansudol.github.io/little-tide/golf/)** — six holes connected by underground tubes, with a spinning golf-club windmill that sends you flying. Sneak through its tower doorway to wake Grampy, a slow, shuffling grandfather with a cane. Enter any hole to make him disappear.
 
 - **[Pepperoni Panic](https://brendansudol.github.io/little-tide/pepperoni/)** — slide across tomato sauce on a giant pizza while pepperoni walls close in and open again.
 
