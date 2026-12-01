@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import {TAU,MAZE,START,FINISH,SPAWN,SHOWER,BOUNCE,MIXER,SAUCES,RACE_HEAD_START,RACE_FINISH_TIME,MAX_MINIS,FINISH_HALF_WIDTH,SPICES,WALLS,ROUTE,ROUTE_LENGTH,createState,nearby,act,addSauce,clearRecipe,stirSauces,rideMixer,closeMixer,sauceResult,takeSauce,sauceAim,squirtSauce,sauceShotPosition,jump,home,tick,shotPosition,dist,clamp} from './rules.js?v=sauce-5';
+import {TAU,MAZE,START,FINISH,SPAWN,SHOWER,BOUNCE,MIXER,SAUCES,RACE_HEAD_START,RACE_FINISH_TIME,MAX_MINIS,FINISH_HALF_WIDTH,SPICES,WALLS,ROUTE,ROUTE_LENGTH,FLICK_SECONDS,createState,saveProgress,returnFromBlanket,nearby,act,addSauce,clearRecipe,stirSauces,rideMixer,closeMixer,sauceResult,takeSauce,sauceAim,squirtSauce,sauceShotPosition,jump,home,tick,shotPosition,dist,clamp} from './rules.js?v=blanket-1';
 const $=s=>document.querySelector(s),canvas=$('#world'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let renderer;
 try{renderer=new THREE.WebGLRenderer({canvas,antialias:true});}catch(error){$('#loading').innerHTML='<p>Spice World needs WebGL.<br>Please enable hardware acceleration and try again.</p>';throw error;}
@@ -121,18 +121,21 @@ ball(carriedBottle,bottlePaint,0,0,0,.2,.32,.2);cylinder(carriedBottle,cream,0,.
 const sauceDrops=Array.from({length:8},()=>{const o=ball(scene,mat('#fff1cd',{roughness:.25}),0,0,0,.15);o.visible=false;return o;});
 const apronSplat=ball(body,red.clone(),.1,1.06,.36,.17,.21,.02);apronSplat.visible=false;
 const crown=group(0,2.7,0,body);cylinder(crown,gold,0,0,0,.43,.15);for(let i=0;i<5;i++){const a=i/5*TAU;mesh(new THREE.ConeGeometry(.12,.3,6),gold,crown,Math.sin(a)*.35,.16,Math.cos(a)*.35);}crown.visible=false;
-// The recovery lap is outside the world; a french fry catches the explorer.
-const fry=group(0,-.2,0,player);box(fry,mustard,0,0,0,1.15,.35,3.6);box(fry,gold,0,.2,0,1.05,.06,3.45);for(const side of [-1,1]){const wing=box(fry,cream,side*1.2,.12,0,1.5,.12,.9);wing.rotation.z=side*.2;}fry.visible=false;const flightTag=label('YOU',4.7,'#fff2cb','#843c24');flightTag.position.y=4.2;player.add(flightTag);flightTag.visible=false;
-const orbitTrack=group();const orbitPoints=[];for(let i=0;i<=160;i++){const a=i/160*TAU;orbitPoints.push(v(50*Math.cos(a),4.1,48*Math.sin(a)));}const orbitCurve=new THREE.CatmullRomCurve3(orbitPoints);mesh(new THREE.TubeGeometry(orbitCurve,160,.16,5,false),basic('#b76c37'),orbitTrack).castShadow=false;
-for(let i=0;i<32;i++){const a=i/32*TAU,p=group(50*Math.cos(a),4.1,48*Math.sin(a),orbitTrack);p.rotation.y=-a;box(p,mustard,0,0,0,1.1,.22,.3);if(i%8===0){const gate=mesh(new THREE.TorusGeometry(2.1,.14,8,40),cream,p,0,2.2,0);gate.rotation.y=Math.PI/2;}}
-orbitTrack.visible=false;
+// A little quilt island marks the destination of Squeeze's cross-world flick.
+const blanketIsland=group(50,3.8,0),quiltColors=['#d9bce7','#a9d8cd','#f4c5bc','#f5df9d'];
+for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++)box(blanketIsland,mat(quiltColors[(x+z+6)%4]),x*3.3,.2,z*3.3,3.35,.7,3.35);
+for(const x of [-3,3])ball(blanketIsland,cream,x,1,-2,1.4,.5,1);
+const blanketTag=label('NEXT STOP: BLANKET WORLD',13,'#eee0f6','#5d4a72');blanketTag.position.y=5;blanketIsland.add(blanketTag);blanketIsland.visible=false;
+const flightTag=label('YOU',4.7,'#fff2cb','#843c24');flightTag.position.y=4.2;player.add(flightTag);flightTag.visible=false;
 const flickHand=group();ball(flickHand,red,0,0,0,.9,.75,.5);for(let i=0;i<3;i++)ball(flickHand,red,-.55+i*.48,.8,0,.21,.7,.23);ball(flickHand,red,1,.15,.1,.6,.25,.3);flickHand.visible=false;
 const hintDots=ROUTE.map(p=>{const o=mesh(new THREE.OctahedronGeometry(.22),basic('#ffe3a0'),scene,p.x,.3,p.z);o.visible=false;return o;});
 const particleGeo=new THREE.OctahedronGeometry(.11),particles=Array.from({length:180},(_,i)=>{const o=mesh(particleGeo,basic(['#ffd260','#a5c376','#f8e2a9','#e9764a'][i%4]));o.castShadow=o.receiveShadow=false;o.visible=false;return{o,life:0,vel:v()};});let particleIndex=0;
 function burst(x,y,z,n=35,colors=['#ffd260','#a5c376','#f8e2a9','#e9764a']){for(let i=0;i<(reduced?8:n);i++){const p=particles[particleIndex++%particles.length];p.o.material.color.set(colors[i%colors.length]);p.o.position.set(x,y,z);p.vel.set((rand()-.5)*8,2+rand()*5,(rand()-.5)*8);p.life=1+rand();p.o.visible=true;}}
-const state=createState();let yaw=0,pitch=.83,distance=innerWidth<700?34:39,walkPhase=0,sound=false,audio,toastTimer;
+let saved={};try{saved=JSON.parse(sessionStorage.getItem('little-tide-spice')||'{}')||{};}catch{}
+const state=createState(saved);let navigating=false;let yaw=0,pitch=.83,distance=innerWidth<700?34:39,walkPhase=0,sound=false,audio,toastTimer;
 const keys=new Set(),pointers=new Map();let joy={x:0,y:0},joyId=null,toolInput=null;
-const recovering=()=>['flick','orbit','return'].includes(state.mode);
+const recovering=()=>state.mode==='flick';
+function persist(){try{sessionStorage.setItem('little-tide-spice',JSON.stringify(saveProgress(state)));}catch{}}
 const paused=()=>document.hidden||$('.world-menu').open||!!$('dialog[open]');
 function clearControls(){keys.clear();pointers.clear();joy={x:0,y:0};joyId=null;toolInput=null;$('#stick').style.transform='none';}
 function toast(text){$('#toast').textContent=text;$('#toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4600);}
@@ -145,7 +148,7 @@ function effects(){
   if(state.effect==='sauce-hit')burst(state.monster.x,3,state.monster.z,70,[state.monster.color,'#fff1cd']);
   if(state.effect==='mix-party')burst(MIXER.x,6,MIXER.z-.6,100,state.mixer.recipe.map(id=>SAUCES.find(s=>s.id===id).color));
   if(state.effect==='shower')for(let i=0;i<5;i++)burst(SHOWER.x+(rand()-.5)*3,6,SHOWER.z+(rand()-.5)*3,18);
-  tone(state.effect==='flick'?170:state.effect==='aim'?250:state.effect==='splat'?200:600);
+  persist();tone(state.effect==='flick'?170:state.effect==='aim'?250:state.effect==='splat'?200:600);
  }
  state.event='';state.effect=null;
 }
@@ -159,12 +162,12 @@ $('#take-sauce').onclick=()=>{if(paused())return;takeSauce(state);clearControls(
 function spray(){if(paused())return;squirtSauce(state);effects();refreshHud();canvas.focus({preventScroll:true});}
 $('#squirt-sauce').onclick=spray;
 $('#close-mixer').onclick=()=>{closeMixer(state);clearControls();effects();refreshHud();canvas.focus({preventScroll:true});};
-$('#jump').onclick=()=>{if(paused())return;if(state.mode==='orbit'){act(state);effects();refreshHud();}else if(jump(state))tone(300);};
+$('#jump').onclick=()=>{if(!paused()&&jump(state))tone(300);};
 $('#home').onclick=()=>{if(home(state)){clearControls();yaw=0;pitch=.83;}effects();refreshHud();canvas.focus({preventScroll:true});};
 $('#leave-race').onclick=()=>{home(state);clearControls();effects();refreshHud();canvas.focus({preventScroll:true});};
 $('#sound').onclick=()=>{sound=!sound;$('#sound').setAttribute('aria-pressed',String(sound));$('#sound').setAttribute('aria-label',sound?'Turn sound off':'Turn sound on');$('#sound').textContent=sound?'♫':'♪';tone();};
 $('#help').onclick=()=>{clearControls();$('#help-dialog').showModal();};$('#close-help').onclick=$('#back').onclick=()=>$('#help-dialog').close();$('#help-dialog').addEventListener('close',()=>{clearControls();canvas.focus({preventScroll:true});});
-$('.world-menu').addEventListener('toggle',()=>{if($('.world-menu').open)clearControls();});addEventListener('blur',clearControls);document.addEventListener('visibilitychange',clearControls);
+$('.world-menu').addEventListener('toggle',()=>{if($('.world-menu').open)clearControls();});addEventListener('blur',clearControls);document.addEventListener('visibilitychange',()=>{clearControls();persist();});addEventListener('pagehide',persist);
 const keyMap={arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d'};
 addEventListener('keydown',e=>{if(paused()||e.target.closest('button,summary,a,input')||e.ctrlKey||e.metaKey||e.altKey)return;const k=keyMap[e.key.toLowerCase()]||e.key.toLowerCase();if(!['w','a','s','d',' ','e','q'].includes(k))return;e.preventDefault();keys.add(k);if(!e.repeat&&k===' ')jump(state);if(!e.repeat&&k==='e')interact();if(!e.repeat&&k==='q')spray();});
 addEventListener('keyup',e=>keys.delete(keyMap[e.key.toLowerCase()]||e.key.toLowerCase()));
@@ -184,21 +187,19 @@ function drawMap(){
 }
 function refreshHud(){
  const near=nearby(state),active=state.mode!=='explore',recovery=recovering();
- $('#zone').textContent=state.mode==='mixing'?'A splash of imagination':state.mode==='orbit'?'A french fry with a flight plan':state.mode==='race'?'The Great Sauce Race':state.y>3?'A little extra air seasoning':'Welcome to the sauce side';
+ $('#zone').textContent=state.mode==='mixing'?'A splash of imagination':state.mode==='flick'?'Next stop: Blanket World':state.mode==='race'?'The Great Sauce Race':state.y>3?'A little extra air seasoning':'Welcome to the sauce side';
  $('#spice-count').textContent=`✦ ${state.found.length} / ${SPICES.length} spice friends`;$('#badge-count').textContent=`${Object.values(state.badges).filter(Boolean).length} / 3 prizes`;
  for(const [id,earned] of Object.entries(state.badges)){$('#badge-'+id).classList.toggle('found',earned);$('#badge-'+id+' .check').textContent=earned?'✓':'○';}
- const button=$('#interact');button.classList.toggle('ready',!!near);button.disabled=!near||state.mode==='mixing'&&(state.mixer.phase==='stirring'||state.mixer.ride||state.mixer.recipe.length<2);button.querySelector('strong').textContent=near?.name||'Meet the spice club';button.querySelector('small').textContent=near?.kind==='mixer'?'Six sauces. Your own colorful recipe.':near?.kind==='race'?(near.reverse?'Golden arch to original start. Any route!':'Start to golden finish. Any route!'):near?.kind==='orbit'?'Two complete laps unlock your landing':near?.kind==='hint'?'A little help finding the golden exit':'Twelve little friends are in the maze';
+ const button=$('#interact');button.classList.toggle('ready',!!near);button.disabled=!near||state.mode==='mixing'&&(state.mixer.phase==='stirring'||state.mixer.ride||state.mixer.recipe.length<2);button.querySelector('strong').textContent=near?.name||'Meet the spice club';button.querySelector('small').textContent=near?.kind==='mixer'?'Six sauces. Your own colorful recipe.':near?.kind==='race'?(near.reverse?'Golden arch to original start. Any route!':'Start to golden finish. Any route!'):near?.kind==='hint'?'A little help finding the golden exit':'Twelve little friends are in the maze';
  document.body.classList.toggle('active',active);document.body.classList.toggle('recovering',recovery);$('#home').disabled=recovery;$('#race-panel').hidden=!active||state.mode==='mixing';$('#leave-race').hidden=!['race','countdown'].includes(state.mode);
- $('#jump').disabled=['flick','return','countdown'].includes(state.mode);$('#jump').textContent=state.mode==='orbit'?(state.orbit.cruise?'Ⅱ':'↻'):'↑';$('#jump').setAttribute('aria-label',state.mode==='orbit'?(state.orbit.cruise?'Pause flying':'Fly around the world'):'Jump');
+ $('#jump').disabled=['flick','countdown'].includes(state.mode);
  let title='',detail='',progress=0,eyebrow=state.race?.reverse?'THE BACKWARDS SAUCE RACE':'THE GREAT SAUCE RACE';
  const backwards=!!state.race?.reverse;startArch.tag.visible=!backwards;reverseGoal.visible=backwards;finishArch.tag.visible=!backwards;
  $('#mini-note').textContent=state.minis.length?`${state.minis.length} Mini ${state.minis.length===1?'Squeeze':'Squeezes'} in your sauce crew!`:'Race from either arch. Golden arch = backwards race!';
  $('#map').setAttribute('aria-label',`Sauce maze map: cream is you, red is Squeeze, gold is ${backwards?'the original start—your backwards finish':'the finish'}. Mustard dots show an optional race hint.`);
  if(state.mode==='countdown'){title=`Ready… ${Math.ceil(state.race.countdown)}`;detail=backwards?'Race back to the original start stripe. Any route counts!':'Any route counts—even around the maze. Cross the finish stripe!';progress=(3-state.race.countdown)/3;}
  if(state.mode==='race'){title=`${Math.max(0,Math.ceil(RACE_FINISH_TIME-state.race.elapsed))}s to beat Squeeze`;detail=state.race.elapsed<RACE_HEAD_START?'One-second head start. RUN!' :backwards?'Back to the original start! Through or around.':'Through or around: cross the finish stripe first!';progress=state.race.monsterDistance/ROUTE_LENGTH;}
- if(state.mode==='flick'){title='Squeeze wins… FLICK!';detail='A flying french fry is coming to catch you.';progress=state.ride.time/2.3;eyebrow='A VERY SAUCY DETOUR';}
- if(state.mode==='orbit'){const laps=Math.min(2,Math.abs(state.orbit.angle)/TAU);title=`${Math.floor(laps)} / 2 laps · ${Math.floor((laps%1)*100)}%`;detail=state.orbit.cruise?'Flying! Two full laps and you land back home.':'Tap Fly, or hold W / ↑ / the joystick to circle the world.';progress=laps/2;eyebrow='THE FRENCH-FRY FLIGHT CLUB';}
- if(state.mode==='return'){title='Two laps! Home sweet sauce.';detail='Coming in for a soft landing. Your prizes are safe.';progress=1;eyebrow='A LITTLE COMEBACK';}
+ if(state.mode==='flick'){title='Flying to Blanket World!';detail='Squeeze’s big flick. Next up: a soft, cozy landing!';progress=state.ride.time/FLICK_SECONDS;eyebrow='A VERY COZY DETOUR';}
  const aim=sauceAim(state),squirtButton=$('#squirt-sauce');squirtButton.hidden=aim==='unavailable';squirtButton.disabled=aim!=='ready';
  squirtButton.style.setProperty('--bottle-color',state.carriedSauce?.color||'#fff1cd');
  $('#squirt-title').textContent=aim==='ready'?'Squirt Squeeze!':aim==='far'?'Get closer to Squeeze':aim==='blocked'?'Find a clear shot':'Refilling…';
@@ -220,7 +221,7 @@ function refreshHud(){
 const cameraTarget=v(SPAWN.x,1.3,SPAWN.z),clock=new THREE.Clock();let uiTime=0,currentDistance=distance,currentPitch=pitch;
 function animate(){
  requestAnimationFrame(animate);const dt=Math.min(.035,clock.getDelta()),isPaused=paused(),sx=(keys.has('d')?1:0)-(keys.has('a')?1:0)+joy.x,sz=(keys.has('s')?1:0)-(keys.has('w')?1:0)+joy.y;
- const input=toolInput||(state.mode==='orbit'?{x:sx,z:sz}:{x:sx*Math.cos(yaw)+sz*Math.sin(yaw),z:-sx*Math.sin(yaw)+sz*Math.cos(yaw)});
+ const input=toolInput||{x:sx*Math.cos(yaw)+sz*Math.sin(yaw),z:-sx*Math.sin(yaw)+sz*Math.cos(yaw)};
  if(!isPaused){tick(state,dt,input);effects();}const t=state.time,recovery=recovering();
  const mixing=state.mode==='mixing',mix=state.mixer,recipeColors=mix.recipe.map(id=>SAUCES.find(s=>s.id===id).color);
  const mixColor=sauceResult(mix.recipe).color;sauceLiquid.material.color.set(mixColor);sauceSwirl.visible=mix.recipe.length>0;
@@ -237,7 +238,7 @@ function animate(){
  sauceDrops.forEach((o,i)=>{const shot=state.sauceShot;o.visible=!!shot&&shot.age>i*.025;if(o.visible){const p=sauceShotPosition(shot,i*.025);o.position.set(p.x,p.y,p.z);o.material.color.set(shot.color);o.scale.setScalar(.18-i*.012);}});
  monsterPaint.color.set(state.monster.color);
  miniObjects.forEach(({g,paint,arms,tag},i)=>{const mini=state.minis[i];g.visible=!!mini;if(!mini)return;paint.color.set(mini.color);g.position.set(mini.x,mini.y+(reduced||mini.age<1.1?0:Math.abs(Math.sin(t*6+mini.id))*.13),mini.z);g.rotation.set(0,mini.yaw,reduced?0:Math.sin(t*5+mini.id)*.07);g.scale.setScalar(reduced?1:Math.min(1,.3+mini.age*2));arms.forEach((a,j)=>a.rotation.z=reduced?0:Math.sin(t*5+mini.id+j)*.4);tag.visible=mini.age<3||dist(state,mini)<5;});
- player.position.set(state.x,state.y,state.z);player.rotation.set(0,mix.ride&&reduced?Math.PI:state.yaw,mix.ride&&!reduced?Math.sin(mix.ride.time*9)*.2:state.mode==='flick'&&!reduced?Math.sin(state.ride.time*5)*.6:0);player.scale.setScalar(recovery?2:1);fry.visible=recovery;flightTag.visible=recovery;apronSplat.visible=state.stain>0;crown.visible=state.badges.spices;
+ player.position.set(state.x,state.y,state.z);player.rotation.set(0,mix.ride&&reduced?Math.PI:state.yaw,mix.ride&&!reduced?Math.sin(mix.ride.time*9)*.2:state.mode==='flick'&&!reduced?Math.sin(state.ride.time*5)*.6:0);player.scale.setScalar(recovery?2:1);flightTag.visible=recovery;apronSplat.visible=state.stain>0;crown.visible=state.badges.spices;
  const moving=!isPaused&&!recovery&&state.mode!=='countdown'&&!mixing&&Math.hypot(input.x,input.z)>.1;if(moving)walkPhase+=dt*11;limbs.forEach((l,i)=>l.rotation.x=moving?Math.sin(walkPhase+(i<2?0:Math.PI))*.5:0);if(mix.ride)limbs.forEach((l,i)=>{l.rotation.x=i%2?-1.8:Math.sin(t*6+i)*.3;});if(recovery)limbs.forEach((l,i)=>{l.rotation.x=i%2?-.7:0;});
  const m=state.monster;monster.position.set(m.x,reduced?0:m.painted>0?Math.abs(Math.sin(m.painted*9))*.6:Math.sin(t*3)*.07,m.z);monster.rotation.y=m.yaw;monsterBody.scale.set(1,m.shot?1+Math.sin(m.shot.age*12)*.05:1,1);monsterArms.forEach((a,i)=>a.rotation.z=state.mode==='flick'?(i?-.9:1.5):reduced?0:Math.sin(t*(state.mode==='race'?6:2)+i)*.16);
  targetRing.visible=!!m.shot;ketchupShot.visible=!!m.shot&&m.shot.age>=.65;
@@ -249,21 +250,23 @@ function animate(){
  spiceObjects.forEach(({g,halo,tag},i)=>{const found=state.found.includes(i);g.position.y=reduced?0:Math.sin(t*2+i)*.12;g.rotation.y=Math.sin(t*.5+i)*.3;g.scale.setScalar(found?.6:1);halo.visible=!found;tag.visible=!found&&dist(state,SPICES[i])<15;});
  pickle.scale.y=1+(reduced?0:Math.sin(t*2)*.06);shakerHead.rotation.z=reduced?0:state.showerCooldown>0?Math.sin(t*15)*.2:0;
  hintDots.forEach((o,i)=>{o.visible=state.hints&&!!state.race;o.position.y=.3+(reduced?0:Math.sin(t*3-i)*.12);});
- orbitTrack.visible=recovery;flickHand.visible=state.mode==='flick'&&state.ride.time<1;
+ blanketIsland.visible=recovery;flickHand.visible=state.mode==='flick'&&state.ride.time<1;
  if(flickHand.visible){const start=state.ride.start;flickHand.position.set(start.x-2,start.y+1.2,start.z);flickHand.rotation.z=-1+state.ride.time*2.8;}
  trophy.rotation.y=reduced?0:Math.sin(t*.7)*.1;
  if(!isPaused)for(const p of particles)if(p.life>0){p.life-=dt;p.vel.y-=5*dt;p.o.position.addScaledVector(p.vel,dt);p.o.rotation.y+=dt*3;p.o.visible=p.life>0;}
- const wanted=recovery?v(0,2,0):mixing?v(MIXER.x,3.5,MIXER.z-1):v(state.x-Math.sin(yaw)*2.5,state.y+1.1,state.z-Math.cos(yaw)*2.5);
+ const wanted=recovery?v(12,3,0):mixing?v(MIXER.x,3.5,MIXER.z-1):v(state.x-Math.sin(yaw)*2.5,state.y+1.1,state.z-Math.cos(yaw)*2.5);
  cameraTarget.lerp(wanted,1-Math.exp(-dt*4));const desiredDistance=recovery?Math.max(125,116/(2*Math.tan(camera.fov*Math.PI/360)*Math.min(1,camera.aspect))):mixing?29:distance;scene.fog.near=recovery?200:105;scene.fog.far=recovery?500:240;currentDistance+=(desiredDistance-currentDistance)*(1-Math.exp(-dt*3));currentPitch+=((recovery?1.05:mixing?.83:pitch)-currentPitch)*(1-Math.exp(-dt*3));
  camera.position.copy(cameraTarget).add(v(Math.sin(yaw)*Math.cos(currentPitch)*currentDistance,Math.sin(currentPitch)*currentDistance,Math.cos(yaw)*Math.cos(currentPitch)*currentDistance));camera.lookAt(cameraTarget);roofMat.opacity=camera.position.y>14?.075:.65;
  if((uiTime+=dt)>.1){uiTime=0;refreshHud();}renderer.render(scene,camera);
+ if(state.travelReady&&!navigating&&!isPaused){navigating=true;persist();location.assign(new URL('../blanket/?from=spice',location.href).href);}
 }
 addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));camera.aspect=innerWidth/innerHeight;camera.fov=innerWidth<700?57:45;camera.updateProjectionMatrix();});
-const readState=()=>({player:{x:state.x,y:state.y,z:state.z},mode:state.mode,time:state.time,mixer:state.mixer,stainColor:state.stainColor,splats:state.splats,apronColor:state.apronColor,carriedSauce:state.carriedSauce,sauceShot:state.sauceShot,sauceAim:sauceAim(state),sauceHits:state.sauceHits,nearby:nearby(state),race:state.race,orbit:state.orbit,ride:state.ride,monster:state.monster,minis:state.minis,miniSerial:state.miniSerial,spiceTotal:SPICES.length,spices:state.found,badges:state.badges,squirts:state.squirts,wins:state.wins,losses:state.losses,paused:paused(),landmarks:{start:START,finish:FINISH,shower:SHOWER,pickle:BOUNCE,sauceLab:MIXER,spices:SPICES},maze:{walls:WALLS,route:state.hints?(state.race?.reverse?[...ROUTE].reverse():ROUTE):undefined}});
+const readState=()=>({player:{x:state.x,y:state.y,z:state.z},mode:state.mode,time:state.time,mixer:state.mixer,stainColor:state.stainColor,splats:state.splats,apronColor:state.apronColor,carriedSauce:state.carriedSauce,sauceShot:state.sauceShot,sauceAim:sauceAim(state),sauceHits:state.sauceHits,nearby:nearby(state),race:state.race,travelReady:state.travelReady,ride:state.ride,monster:state.monster,minis:state.minis,miniSerial:state.miniSerial,spiceTotal:SPICES.length,spices:state.found,badges:state.badges,squirts:state.squirts,wins:state.wins,losses:state.losses,paused:paused(),landmarks:{start:START,finish:FINISH,shower:SHOWER,pickle:BOUNCE,sauceLab:MIXER,spices:SPICES},maze:{walls:WALLS,route:state.hints?(state.race?.reverse?[...ROUTE].reverse():ROUTE):undefined}});
 if(document.modelContext?.registerTool){
  const lifecycle=new AbortController(),register=t=>{try{Promise.resolve(document.modelContext.registerTool(t,{signal:lifecycle.signal})).catch(()=>{});}catch{}};
- register({name:'read_spice_world',description:'Read Spice World, the explorer, Squeeze and Mini Squeezes, forward or backwards maze race, twelve spice friends, sauce lab recipes and two-lap flight. Maze route is visible only after enabling the normal mustard trail.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true},execute:readState});
- register({name:'walk_spice_world',description:'Use ordinary walking controls along world axes for 0.1 to 3 seconds. In flight, negative z advances the orbit and positive z reverses. Movement respects walls. Any route to the finish is allowed.',inputSchema:{type:'object',properties:{x:{type:'number',minimum:-1,maximum:1},z:{type:'number',minimum:-1,maximum:1},seconds:{type:'number',minimum:.1,maximum:3},jump:{type:'boolean'}},required:['x','z','seconds'],additionalProperties:false},annotations:{readOnlyHint:false},async execute(a){if(paused()||![a.x,a.z,a.seconds].every(Number.isFinite)||Math.abs(a.x)>1||Math.abs(a.z)>1||a.seconds<.1||a.seconds>3)throw new Error('Close menus and use valid movement controls.');if(a.jump)jump(state);toolInput={x:a.x,z:a.z};try{await new Promise(r=>setTimeout(r,a.seconds*1000));}finally{toolInput=null;}return readState();}});
+ register({name:'read_spice_world',description:'Read Spice World, the explorer, Squeeze and Mini Squeezes, forward or backwards maze race, twelve spice friends, sauce lab recipes and the flick to Blanket World. Maze route is visible only after enabling the normal mustard trail.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true},execute:readState});
+ register({name:'walk_spice_world',description:'Use ordinary walking controls along world axes for 0.1 to 3 seconds. Movement respects walls. Any route to the finish is allowed.',inputSchema:{type:'object',properties:{x:{type:'number',minimum:-1,maximum:1},z:{type:'number',minimum:-1,maximum:1},seconds:{type:'number',minimum:.1,maximum:3},jump:{type:'boolean'}},required:['x','z','seconds'],additionalProperties:false},annotations:{readOnlyHint:false},async execute(a){if(paused()||![a.x,a.z,a.seconds].every(Number.isFinite)||Math.abs(a.x)>1||Math.abs(a.z)>1||a.seconds<.1||a.seconds>3)throw new Error('Close menus and use valid movement controls.');if(a.jump)jump(state);toolInput={x:a.x,z:a.z};try{await new Promise(r=>setTimeout(r,a.seconds*1000));}finally{toolInput=null;}return readState();}});
  addEventListener('pagehide',()=>lifecycle.abort(),{once:true});
 }
+const arrival=new URL(location.href);if(arrival.searchParams.get('from')==='blanket'){returnFromBlanket(state);effects();arrival.searchParams.delete('from');history.replaceState(null,'',arrival.pathname+arrival.search+arrival.hash);}
 refreshHud();animate();$('#loading').style.opacity='0';setTimeout(()=>$('#loading').remove(),600);

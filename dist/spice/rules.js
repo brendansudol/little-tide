@@ -2,7 +2,7 @@ export const TAU = Math.PI * 2;
 export const MAZE = { cols: 6, rows: 5, size: 6, left: -18, top: -23 };
 export const START = { x: -15, z: 11 }, FINISH = { x: 15, z: -27 }, SPAWN = { x: 0, z: 24 };
 export const SHOWER = { x: -24, z: 21 }, BOUNCE = { x: 20, z: 20 }, MIXER = { x: 23, z: 12 };
-export const RACE_SPEED=7, RACE_HEAD_START=1, MAX_MINIS=8;
+export const RACE_SPEED=7, RACE_HEAD_START=1, MAX_MINIS=8, FLICK_SECONDS=3;
 export const FINISH_HALF_WIDTH=3, FINISH_LINE_Z=FINISH.z+.35, SAUCE_RANGE=14;
 export const SAUCES=[
  {id:'ketchup',name:'Ketchup',color:'#f54c53'},
@@ -54,17 +54,36 @@ export function routePose(distance,reverse=false){
  for(let i=1;i<ROUTE.length;i++){const a=ROUTE[i-1],b=ROUTE[i],length=dist(a,b);if(left<=length)return{x:a.x+(b.x-a.x)*left/length,z:a.z+(b.z-a.z)*left/length,yaw:Math.atan2(b.x-a.x,b.z-a.z)};left-=length;}
  return {...FINISH,yaw:Math.PI};
 }
-export function createState(){return{
- ...SPAWN,y:0,vy:0,yaw:Math.PI,time:0,mode:'explore',race:null,ride:null,orbit:null,
+export function createState(saved={}){const s={
+ ...SPAWN,y:0,vy:0,yaw:Math.PI,time:0,mode:'explore',race:null,ride:null,travelReady:false,blanketTrip:false,
  monster:{x:5,z:15,yaw:0,cooldown:3,shot:null,color:'#d83c23',sauceName:'Ketchup',painted:0},splats:[],shotId:0,stain:0,stainColor:'#d83c23',bump:{x:0,z:0},
  minis:[],miniSerial:0,found:[],badges:{race:false,spices:false,comeback:false},wins:0,losses:0,bounces:0,squirts:0,
  bounceCooldown:0,showerCooldown:0,shield:3,hints:false,event:'',effect:null,
  mixer:{recipe:[],phase:'idle',time:0,pour:null,result:null,batches:0,ride:null},apronColor:'#fff1cd',
  carriedSauce:null,sauceShot:null,sauceCooldown:0,sauceHits:0,
-};}
+};
+ const count=n=>Number.isSafeInteger(n)&&n>=0?n:0,color=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c),sauce=a=>a&&color(a.color)&&typeof a.name==='string'?{color:a.color,name:a.name.slice(0,80)}:null;
+ s.found=[...new Set(Array.isArray(saved.found)?saved.found:[])].filter(i=>Number.isInteger(i)&&i>=0&&i<SPICES.length);
+ for(const key of Object.keys(s.badges))s.badges[key]=saved.badges?.[key]===true;
+ for(const key of ['wins','losses','bounces','squirts','sauceHits'])s[key]=count(saved[key]);
+ s.blanketTrip=saved.blanketTrip===true;
+ if(color(saved.apronColor))s.apronColor=saved.apronColor;
+ s.carriedSauce=sauce(saved.carriedSauce);
+ const paint=sauce(saved.monster);if(paint)Object.assign(s.monster,{color:paint.color,sauceName:paint.name});
+ s.mixer.recipe=(Array.isArray(saved.recipe)?saved.recipe:[]).filter(id=>SAUCES.some(a=>a.id===id)).slice(0,4);
+ s.mixer.batches=count(saved.batches);s.mixer.result=sauce(saved.result);
+ const minis=(Array.isArray(saved.minis)?saved.minis:[]).filter(color).slice(-MAX_MINIS);
+ s.miniSerial=Math.max(minis.length,count(saved.miniSerial))-minis.length;
+ for(const c of minis)spawnMini(s,c);
+ return s;
+}
+export function saveProgress(s){return{found:[...s.found],badges:{...s.badges},wins:s.wins,losses:s.losses,bounces:s.bounces,squirts:s.squirts,sauceHits:s.sauceHits,blanketTrip:s.blanketTrip,apronColor:s.apronColor,carriedSauce:s.carriedSauce?{...s.carriedSauce}:null,monster:{color:s.monster.color,name:s.monster.sauceName},recipe:[...s.mixer.recipe],batches:s.mixer.batches,result:s.mixer.result?{...s.mixer.result}:null,minis:s.minis.map(m=>m.color),miniSerial:s.miniSerial};}
+export function returnFromBlanket(s){
+ if(!s.blanketTrip)return false;
+ s.blanketTrip=false;s.badges.comeback=true;s.shield=8;say(s,'Back from Blanket World! Your sauce, spices, and little buddies came too.','badge');return true;
+}
 function say(s,event,effect=null){s.event=event;s.effect=effect;}
 export function nearby(s){
- if(s.mode==='orbit')return{kind:'orbit',name:s.orbit.cruise?'Pause flying':'Fly around the world'};
  if(s.mode==='mixing')return{kind:'mix',name:s.mixer.phase==='stirring'?'Whirling…':'Mix & splash!'};
  if(s.mode==='race')return{kind:'hint',name:s.hints?'Hide mustard trail':'Show mustard trail'};
  if(s.mode!=='explore')return null;
@@ -84,7 +103,6 @@ export function act(s){
   Object.assign(s,{...origin,y:0,vy:0,yaw,stain:0,bump:{x:0,z:0},mode:'countdown',race:{elapsed:0,countdown:3,monsterDistance:0,reverse},splats:[]});
   Object.assign(s.monster,{...origin,shot:null,yaw,returnDistance:0});s.sauceShot=null;say(s,reverse?'BACKWARDS RACE! From the golden arch to the original start. Any route counts!':'Ready, steady… spaghetti! Pick any route to the golden finish—even around the maze!','start');
  }else if(near.kind==='hint'){s.hints=!s.hints;say(s,s.hints?'Follow the little mustard dots. You can do this!':'Mustard trail tucked away. Trust your spice instincts!');}
- else if(near.kind==='orbit'){s.orbit.cruise=!s.orbit.cruise;say(s,s.orbit.cruise?'French-fry wings, go! Two laps and you’re home.':'Hovering. Tap Fly or use your movement controls to keep going.');}
  else if(near.kind==='shower'){
   if(s.showerCooldown>0)return false;s.showerCooldown=3;s.stain=0;s.apronColor='#fff1cd';s.shield=10;say(s,'Sprinkle sprinkle! A clean apron and ten seconds of squirt protection.','shower');
  }
@@ -92,10 +110,10 @@ export function act(s){
 }
 export function jump(s){if(s.mode==='mixing')closeMixer(s);if(!['explore','race'].includes(s.mode)||s.y>.03)return false;s.vy=8;s.y=.04;return true;}
 export function home(s){
- if(['flick','orbit','return'].includes(s.mode)){say(s,'Two laps unlock the way home. Tap Fly to get going!');return false;}
+ if(s.mode==='flick'){say(s,'Next stop: Blanket World! A soft landing is on the way.');return false;}
  if(s.mode==='mixing')closeMixer(s);
  if(s.race)s.monster.returnDistance=s.race.reverse?ROUTE_LENGTH-s.race.monsterDistance:s.race.monsterDistance;
- Object.assign(s,{...SPAWN,y:0,vy:0,yaw:Math.PI,mode:'explore',race:null,ride:null,orbit:null,stain:0,bump:{x:0,z:0},shield:5,splats:[],sauceShot:null});s.monster.shot=null;s.monster.cooldown=4;say(s,'Back at the tasting table. All your discoveries came too.');return true;
+ Object.assign(s,{...SPAWN,y:0,vy:0,yaw:Math.PI,mode:'explore',race:null,ride:null,travelReady:false,blanketTrip:false,stain:0,bump:{x:0,z:0},shield:5,splats:[],sauceShot:null});s.monster.shot=null;s.monster.cooldown=4;say(s,'Back at the tasting table. All your discoveries came too.');return true;
 }
 export function move(s,dx,dz){
  // Small substeps prevent crossing a wall at low frame rates or during a squirt bump.
@@ -140,14 +158,13 @@ function tickMinis(s,dt){
 export function shotPosition(shot){const u=clamp((shot.age-.65)/.7,0,1);return{x:shot.from.x+(shot.target.x-shot.from.x)*u,z:shot.from.z+(shot.target.z-shot.from.z)*u,y:2.7*(1-u)+.15*u+Math.sin(u*Math.PI)*1.6};}
 function lose(s){
  s.monster.returnDistance=s.race.reverse?Math.max(0,ROUTE_LENGTH-s.race.monsterDistance):Math.min(ROUTE_LENGTH,s.race.monsterDistance);
- s.losses++;s.mode='flick';s.ride={time:0,start:{x:s.x,y:s.y,z:s.z}};s.race=null;s.monster.shot=null;s.sauceShot=null;s.splats=[];s.stain=0;
- say(s,'Squeeze wins… FLICK! Fly two laps around Spice World to get back!','flick');
+ s.losses++;s.mode='flick';s.travelReady=false;s.blanketTrip=true;s.ride={time:0,start:{x:s.x,y:s.y,z:s.z}};s.race=null;s.monster.shot=null;s.sauceShot=null;s.splats=[];s.stain=0;
+ say(s,'Squeeze wins… FLICK! Next stop: BLANKET WORLD!','flick');
 }
 const smooth=u=>u*u*(3-2*u),lerp=(a,b,u)=>a+(b-a)*u;
-export function recoveryPose(s){
- if(s.mode==='orbit')return{x:50*Math.cos(s.orbit.angle),z:48*Math.sin(s.orbit.angle),y:5+Math.sin(s.orbit.angle*2)*1.5,yaw:-s.orbit.angle};
- const r=s.ride,u=clamp(r.time/(s.mode==='flick'?2.3:2.4),0,1),e=smooth(u),end=s.mode==='flick'?{x:50,z:0,y:5}:{...SPAWN,y:0};
- return{x:lerp(r.start.x,end.x,e),z:lerp(r.start.z,end.z,e),y:lerp(r.start.y,end.y,e)+Math.sin(u*Math.PI)*15,yaw:Math.PI};
+export function flickPose(s){
+ const r=s.ride,u=clamp(r.time/FLICK_SECONDS,0,1),e=smooth(u),end={x:50,z:0,y:5};
+ return{x:lerp(r.start.x,end.x,e),z:lerp(r.start.z,end.z,e),y:lerp(r.start.y,end.y,e)+Math.sin(u*Math.PI)*20,yaw:Math.PI};
 }
 export function tick(s,dt,input={x:0,z:0}){
  s.event='';s.effect=null;s.time+=dt;tickMinis(s,dt);
@@ -158,16 +175,9 @@ export function tick(s,dt,input={x:0,z:0}){
   if(Math.hypot(input.x||0,input.z||0)>.12)closeMixer(s);
   else{tickMixer(s,dt);return;}
  }
- if(['flick','return'].includes(s.mode)){
-  s.ride.time+=dt;Object.assign(s,recoveryPose(s));
-  if(s.mode==='flick'&&s.ride.time>=2.3){s.mode='orbit';s.ride=null;s.orbit={angle:0,cruise:false};say(s,'Two laps to come home! Tap Fly, or hold ↑ / W / the joystick.','orbit');}
-  else if(s.mode==='return'&&s.ride.time>=2.4){s.mode='explore';s.ride=null;s.orbit=null;s.badges.comeback=true;s.shield=8;s.vy=0;say(s,'TWO LAPS! Welcome back, french-fry flyer!','badge');}
-  return;
- }
- if(s.mode==='orbit'){
-  const drive=Math.abs(input.z||0)>.08?-(input.z||0):input.x||0;
-  s.orbit.angle+=clamp(Math.abs(drive)>.08?drive:s.orbit.cruise?1:0,-1,1)*1.05*dt;Object.assign(s,recoveryPose(s));
-  if(Math.abs(s.orbit.angle)>=TAU*2){s.mode='return';s.ride={time:0,start:{x:s.x,y:s.y,z:s.z}};say(s,'Two whole laps! Coming in for a saucy landing.','return');}
+ if(s.mode==='flick'){
+  s.ride.time=Math.min(FLICK_SECONDS,s.ride.time+dt);Object.assign(s,flickPose(s));
+  if(s.ride.time>=FLICK_SECONDS)s.travelReady=true;
   return;
  }
  if(s.mode==='countdown'){

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {TAU,START,FINISH,SPAWN,SHOWER,BOUNCE,MIXER,SAUCES,MAX_MINIS,RACE_SPEED,RACE_HEAD_START,RACE_FINISH_TIME,FINISH_LINE_Z,SPICES,WALLS,LINKS,ROUTE,ROUTE_CELLS,ROUTE_LENGTH,cellPoint,cellRoute,createState,nearby,act,addSauce,clearRecipe,stirSauces,rideMixer,mixerRidePose,closeMixer,sauceResult,takeSauce,sauceAim,squirtSauce,sauceShotPosition,jump,home,tick,move,dist,clearSight,routePose,recoveryPose,shotPosition} from '../dist/spice/rules.js';
+import {TAU,START,FINISH,SPAWN,SHOWER,BOUNCE,MIXER,SAUCES,MAX_MINIS,FLICK_SECONDS,RACE_SPEED,RACE_HEAD_START,RACE_FINISH_TIME,FINISH_LINE_Z,SPICES,WALLS,LINKS,ROUTE,ROUTE_CELLS,ROUTE_LENGTH,cellPoint,cellRoute,createState,saveProgress,returnFromBlanket,nearby,act,addSauce,clearRecipe,stirSauces,rideMixer,mixerRidePose,closeMixer,sauceResult,takeSauce,sauceAim,squirtSauce,sauceShotPosition,jump,home,tick,move,dist,clearSight,routePose,flickPose,shotPosition} from '../dist/spice/rules.js';
 const step=(s,seconds,input={x:0,z:0},fps=60)=>{for(let i=0;i<Math.ceil(seconds*fps);i++)tick(s,1/fps,input);};
 const place=(s,p)=>Object.assign(s,{x:p.x,z:p.z,y:0,vy:0});
 const close=(a,b)=>assert.ok(dist(a,b)<.001,`${JSON.stringify(a)} / ${JSON.stringify(b)}`);
@@ -38,17 +38,33 @@ test('Racing around either side of the maze counts, including a rear approach to
  ];
  for(const fps of [30,60,120])for(const path of routes){const s=startRace();walkPath(s,path,fps);assert.equal(s.wins,1);assert.equal(s.losses,0);assert.ok(s.badges.race);step(s,15,undefined,fps);assert.equal(s.losses,0);assert.equal(s.wins,1);}
 });
-test('A loss launches the explorer onto a fry and requires two actual laps before returning',()=>{
- for(const fps of [30,60,120]){const s=startRace();s.found=[0,1];s.badges.spices=true;step(s,RACE_FINISH_TIME,undefined,fps);assert.equal(s.mode,'flick');assert.equal(jump(s),false);assert.equal(home(s),false);step(s,2.4,undefined,fps);assert.equal(s.mode,'orbit');assert.equal(s.orbit.angle,0);close(s,{x:50,z:0});step(s,3,undefined,fps);assert.equal(s.orbit.angle,0);assert.equal(home(s),false);
-  step(s,TAU/1.05,{x:0,z:-1},fps);assert.equal(s.mode,'orbit');assert.ok(Math.abs(s.orbit.angle)>=TAU);assert.equal(s.badges.comeback,false);assert.ok(Math.hypot(s.x,s.z)>=48);
-  step(s,TAU/1.05+.1,{x:0,z:-1},fps);assert.equal(s.mode,'return');assert.equal(home(s),false);step(s,2.5,undefined,fps);assert.equal(s.mode,'explore');close(s,SPAWN);assert.equal(s.y,0);assert.ok(s.badges.comeback);assert.deepEqual(s.found,[0,1]);assert.ok(s.badges.spices);assert.ok(s.shield>0);
+test('A lost forward or backwards race flicks to Blanket World only after the full flight',()=>{
+ for(const fps of [30,60,120])for(const reverse of [false,true]){
+  const s=createState();place(s,reverse?FINISH:START);act(s);step(s,3.1,undefined,fps);step(s,RACE_FINISH_TIME,undefined,fps);
+  assert.equal(s.mode,'flick');assert.equal(s.losses,1);assert.equal(s.travelReady,false);assert.equal(s.blanketTrip,true);
+  assert.equal(jump(s),false);assert.equal(home(s),false);assert.equal(act(s),false);
+  step(s,2.5,{x:1,z:-1},fps);assert.equal(s.travelReady,false);assert.equal(s.mode,'flick');
+  step(s,.6,undefined,fps);assert.equal(s.travelReady,true);close(s,{x:50,z:0});assert.ok(Math.abs(s.y-5)<.001);
+  step(s,4,{x:-1,z:1},fps);assert.equal(s.losses,1);assert.equal(s.ride.time,FLICK_SECONDS);close(s,{x:50,z:0});
  }
 });
-test('Orbit pause, direction changes, and tap-to-fly never award laps by wiggling',()=>{
- const s=startRace();step(s,RACE_FINISH_TIME+2.5);assert.equal(s.mode,'orbit');step(s,2,{x:0,z:-1});step(s,2,{x:0,z:1});assert.ok(Math.abs(s.orbit.angle)<.00001);assert.equal(s.mode,'orbit');assert.ok(act(s));step(s,3);const angle=s.orbit.angle;assert.ok(angle>3);act(s);step(s,3);assert.equal(s.orbit.angle,angle);act(s);step(s,10);assert.equal(s.mode,'return');
+test('A Blanket World round trip preserves spices, prizes, sauce, paint and Mini Squeezes',()=>{
+ const s=bottledSauce('ketchup','mustard');s.found=[0,2,5];s.badges.race=true;s.wins=2;s.monster.color=s.carriedSauce.color;s.monster.sauceName=s.carriedSauce.name;
+ s.minis=[{id:9,color:'#aabbcc'},{id:10,color:'#123456'}];s.miniSerial=10;
+ place(s,START);act(s);step(s,3.1+RACE_FINISH_TIME+FLICK_SECONDS);assert.ok(s.travelReady);
+ const saved=JSON.parse(JSON.stringify(saveProgress(s))),back=createState(saved);
+ assert.equal(back.mode,'explore');assert.equal(back.travelReady,false);close(back,SPAWN);assert.equal(back.ride,null);assert.equal(back.race,null);
+ assert.deepEqual(back.found,s.found);assert.deepEqual(back.badges,s.badges);assert.deepEqual(back.carriedSauce,s.carriedSauce);assert.equal(back.apronColor,s.apronColor);assert.equal(back.monster.color,s.monster.color);assert.equal(back.monster.sauceName,'Lava sauce');
+ assert.deepEqual(back.mixer.recipe,s.mixer.recipe);assert.deepEqual(back.mixer.result,s.mixer.result);assert.equal(back.mixer.batches,1);assert.equal(back.mixer.ride,null);
+ assert.deepEqual(back.minis.map(m=>m.color),['#aabbcc','#123456']);assert.equal(back.miniSerial,10);assert.equal(back.wins,2);assert.equal(back.losses,1);
+ assert.ok(returnFromBlanket(back));assert.ok(back.badges.comeback);assert.equal(back.blanketTrip,false);assert.ok(back.shield>0);assert.equal(returnFromBlanket(back),false);assert.equal(returnFromBlanket(createState()),false);
 });
-test('Flick and return arcs meet their endpoints and the monster follows every route segment',()=>{
- const s=createState();s.mode='flick';s.ride={time:0,start:{x:2,y:0,z:3}};close(recoveryPose(s),s.ride.start);s.ride.time=2.3;close(recoveryPose(s),{x:50,z:0});assert.ok(Math.abs(recoveryPose(s).y-5)<.001);s.mode='return';s.ride={time:2.4,start:{x:50,y:5,z:0}};close(recoveryPose(s),SPAWN);assert.ok(Math.abs(recoveryPose(s).y)<.001);
+test('Saved Spice World progress ignores malformed fields and transient game state',()=>{
+ const s=createState({found:[-1,0,0,1.5,100,'1'],minis:['bad','#ff0000',null],apronColor:'bad',carriedSauce:{color:'bad',name:123},recipe:['ketchup','unknown','mustard'],wins:-4,losses:Infinity,mode:'flick',travelReady:true,ride:{time:3},badges:{race:'yes'},miniSerial:-9});
+ assert.deepEqual(s.found,[0]);assert.equal(s.minis.length,1);assert.equal(s.miniSerial,1);assert.equal(s.carriedSauce,null);assert.equal(s.apronColor,'#fff1cd');assert.deepEqual(s.mixer.recipe,['ketchup','mustard']);assert.equal(s.wins,0);assert.equal(s.losses,0);assert.equal(s.mode,'explore');assert.equal(s.travelReady,false);assert.equal(s.badges.race,false);
+});
+test('The Blanket World flick arc meets its endpoints and the monster follows every route segment',()=>{
+ const s=createState();s.mode='flick';s.ride={time:0,start:{x:2,y:0,z:3}};close(flickPose(s),s.ride.start);s.ride.time=FLICK_SECONDS/2;assert.ok(flickPose(s).y>20);s.ride.time=FLICK_SECONDS;close(flickPose(s),{x:50,z:0});assert.ok(Math.abs(flickPose(s).y-5)<.001);
  close(routePose(0),START);close(routePose(ROUTE_LENGTH),FINISH);let distance=0;for(let i=1;i<ROUTE.length;i++){distance+=dist(ROUTE[i-1],ROUTE[i]);close(routePose(distance),ROUTE[i]);}
 });
 test('Twelve spice friends award one crown, pickle jumps land safely, and Home preserves prizes',()=>{
@@ -58,7 +74,7 @@ test('Twelve spice friends award one crown, pickle jumps land safely, and Home p
 
 test('Squeeze is a fast, fair rival: brief head start, steady pace, and no time for a long pause',()=>{
  assert.equal(RACE_HEAD_START,1);assert.ok(RACE_SPEED>=7);assert.ok(RACE_FINISH_TIME<12.5);
- for(const fps of [30,60,120]){const s=startRace();step(s,3,undefined,fps);assert.ok(Math.abs(s.race.monsterDistance-(s.race.elapsed-RACE_HEAD_START)*RACE_SPEED)<.001);step(s,4,undefined,fps);followRoute(s,fps);assert.equal(s.wins,0);assert.ok(['flick','orbit'].includes(s.mode));}
+ for(const fps of [30,60,120]){const s=startRace();step(s,3,undefined,fps);assert.ok(Math.abs(s.race.monsterDistance-(s.race.elapsed-RACE_HEAD_START)*RACE_SPEED)<.001);step(s,4,undefined,fps);followRoute(s,fps);assert.equal(s.wins,0);assert.equal(s.mode,'flick');}
 });
 function openLab(){const s=createState();place(s,MIXER);assert.equal(nearby(s).kind,'mixer');act(s);assert.equal(s.mode,'mixing');return s;}
 test('The Sauce Lab accepts valid sauces and limits the bowl to four squirts',()=>{
@@ -103,7 +119,7 @@ test('Aiming is forgiving, visible sauce travels before painting, and Squeeze ke
 });
 test('Sauce cannot shoot through walls, out of reach, without a bottle, or during lab and recovery',()=>{
  const s=bottledSauce();place(s,{x:-16,z:-20});Object.assign(s.monster,{x:-20,z:-20});assert.equal(sauceAim(s),'blocked');assert.equal(squirtSauce(s),false);place(s,{x:25,z:25});assert.equal(sauceAim(s),'far');assert.equal(squirtSauce(s),false);
- for(const mode of ['mixing','countdown','flick','orbit','return']){s.mode=mode;assert.equal(sauceAim(s),'unavailable');assert.equal(squirtSauce(s),false);}assert.equal(squirtSauce(createState()),false);
+ for(const mode of ['mixing','countdown','flick']){s.mode=mode;assert.equal(sauceAim(s),'unavailable');assert.equal(squirtSauce(s),false);}assert.equal(squirtSauce(createState()),false);
  // A clear shot cannot pass through a wall if Squeeze moves behind it during flight.
  s.mode='explore';place(s,{x:-22,z:15});Object.assign(s.monster,{x:-22,z:12});assert.ok(squirtSauce(s));Object.assign(s.monster,{x:-15,z:0});step(s,.5);assert.equal(s.sauceHits,0);assert.equal(s.monster.color,'#d83c23');
 });
@@ -145,11 +161,11 @@ test('Backwards races accept either outside route and either edge of the origina
  for(const fps of [30,60,120])for(const side of [-1,1]){const s=startBackwards(fps);const x=side*20;walkPath(s,[{x,z:-27},{x,z:11},{x:START.x,z:11}],fps);assert.equal(s.wins,1);assert.equal(s.losses,0);}
  for(const side of [-1,1]){const s=startBackwards();place(s,{x:START.x+side*2.8,z:START.z-1});jump(s);walkPath(s,[{x:s.x,z:START.z}]);assert.equal(s.wins,1);}
 });
-test('Backwards close finishes, losses, cancellation and return keep Squeeze on his route',()=>{
+test('Backwards close finishes, losses and cancellation keep Squeeze on his route',()=>{
  for(const fps of [30,60,120])for(const margin of [-.003,0,.003]){const s=startBackwards(fps);place(s,{x:START.x,z:START.z-.4});s.race.elapsed=RACE_FINISH_TIME-.05/7.2+margin;tick(s,1/fps,{x:0,z:1});assert.equal(s.wins,margin<=0?1:0);assert.equal(s.losses,margin<=0?0:1);}
  close(routePose(0,true),FINISH);close(routePose(ROUTE_LENGTH,true),START);
  const s=startBackwards();step(s,3);const before={x:s.monster.x,z:s.monster.z};home(s);tick(s,.02);assert.ok(dist(s.monster,before)<.13,'Cancel should walk home without teleporting');step(s,20);assert.equal(s.monster.returnDistance,0);
- const lost=startBackwards();step(lost,RACE_FINISH_TIME);assert.equal(lost.losses,1);assert.ok(dist(lost.monster,START)<.4);const atLoss={x:lost.monster.x,z:lost.monster.z};step(lost,2.4);act(lost);for(let i=0;i<1200&&lost.mode!=='explore';i++)tick(lost,1/60);assert.equal(lost.mode,'explore');assert.ok(dist(lost.monster,atLoss)<2,'Recovery must not jump Squeeze to the opposite end');
+ const lost=startBackwards();step(lost,RACE_FINISH_TIME);assert.equal(lost.losses,1);assert.ok(dist(lost.monster,START)<.4);const atLoss={x:lost.monster.x,z:lost.monster.z};step(lost,FLICK_SECONDS+.1);assert.equal(lost.mode,'flick');assert.ok(lost.travelReady);assert.ok(dist(lost.monster,atLoss)<.01,'The flick must not jump Squeeze to the opposite end');
 });
 test('All twelve spices must be collected for the crown, with no duplicate rewards',()=>{
  const s=createState();s.shield=1000;for(const p of SPICES.slice(0,6)){place(s,p);tick(s,.02);}assert.equal(s.found.length,6);assert.equal(s.badges.spices,false);
