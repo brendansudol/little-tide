@@ -6,7 +6,7 @@ Fourteen playful 3D worlds to explore in your browser, built with Three.js.
 - **[Candy World](https://brendansudol.github.io/little-tide/candy/)** — explore lollipop forests and bounce on marshmallows. Walk through the Candy Castle gate to play tag with Sugarella, the crowned candy monster. The mint arch leads back outside.
 - **[Impossible Golf](https://brendansudol.github.io/little-tide/golf/)** — six holes connected by underground tubes, with a spinning golf-club windmill that sends you flying. Sneak through its tower doorway to wake Grampy, a slow, shuffling grandfather with a cane. Enter any hole to make him disappear.
 
-- **[Pepperoni Panic](https://brendansudol.github.io/little-tide/pepperoni/)** — play tag with Ren on a slippery pizza. Slide over pepperoni keys and walk up to the locks in the moving walls. Each key opens one door. Escape to the crust for a break or try to open all four!
+- **[Pepperoni Panic](https://brendansudol.github.io/little-tide/pepperoni/)** — play tag with Ren on a slippery pizza. Slide over pepperoni keys and walk up to the locks in the moving walls. Each key opens one door. Slip out to the crust for a break. If Ren catches you in his pepperoni mouth, tap or swipe across the three spaghetti strands (or press **1**, **2**, **3**) to tie them in knots and escape. After twelve seconds his pointy pepperoni fingers flick you into Spice World. Choose **Back to Pepperoni Panic** to return with your keys and open doors.
 
 - **[Triple Basket](https://brendansudol.github.io/little-tide/gym/)** — climb the gym walls and chase three moving hoops; a cannon scores a basket, then the ball bumps you back to the court.
 

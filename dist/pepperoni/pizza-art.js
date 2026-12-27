@@ -9,7 +9,7 @@ export function mesh(g,m,parent,x=0,y=0,z=0){
   parent.add(part);
   return part;
 }
-function group(parent,x=0,y=0,z=0){
+export function group(parent,x=0,y=0,z=0){
   const part=new THREE.Group();
   parent.add(part);
   part.position.set(x,y,z);
@@ -55,7 +55,47 @@ function pepperoniSkin(){
   map.colorSpace=THREE.SRGBColorSpace;
   return mat('white',{map,roughness:.45});
 }
-const sliceSkin=pepperoniSkin(),disk=new THREE.CylinderGeometry(1,1,1,32);
+export const sliceSkin=pepperoniSkin();
+const disk=new THREE.CylinderGeometry(1,1,1,32);
+const lipMap=sliceSkin.map.clone();
+lipMap.wrapS=THREE.RepeatWrapping;
+lipMap.repeat.x=9;
+const flecked=mat('#fff3ec',{map:lipMap,roughness:.46,emissive:'#5a0b01'});
+const crustRim=mat('#df4d28');
+const mouthDark=mat('#440d24');
+const claw=new THREE.ConeGeometry(.193,1.14,18);
+const lip=new THREE.TorusGeometry(1,.13,14,80);
+
+// The same tapered pepperoni fingers and speckled lips appear in the chase
+// and the close-up, where the middle finger bends back for a big flick.
+export function pepperoniHand(parent,side){
+  const palm=group(parent),fingers=[];
+  const slice=mesh(disk,sliceSkin,palm);
+  slice.rotation.x=Math.PI/2;
+  slice.scale.set(.64,.36,.63);
+  for(let i=-1;i<=1;i++){
+    const joint=group(palm,i*.33,.39-.09*Math.abs(i));
+    const finger=mesh(claw,sliceSkin,joint,0,.51);
+    joint.rotation.z=-i*.34;
+    finger.scale.y=i===0?1.15:1;
+    ball(joint,crustRim,0,0,0,.192,.15,.195);
+    fingers.push(joint);
+  }
+  const thumb=mesh(claw,sliceSkin,palm,-side*.72,.02);
+  thumb.scale.y=.72;
+  thumb.rotation.z=side*1.26;
+  return {palm,fingers};
+}
+
+export function pepperoniMouth(parent){
+  const mouth=group(parent);
+  ball(mouth,mouthDark,0,0,0,1.02,1.04,.1);
+  mesh(lip,flecked,mouth,0,0,.025);
+  for(const x of [-.69,-.25,.25,.69]){
+    ball(mouth,cream,x,Math.sqrt(1-x*x)*.843,.025,.117,.138,.095);
+  }
+  return mouth;
+}
 export function pizzaToppings(parent,toppings){
   const slices=new THREE.InstancedMesh(disk,sliceSkin,toppings.length);
   const transform=new THREE.Object3D();
@@ -85,7 +125,12 @@ export function makeKid(scene,isRen){
     const arm=group(body,sign*.35,1.22);
     mesh(new THREE.CylinderGeometry(.115,.105,.27,10),isRen?gold:shirt,arm,0,-.09);
     mesh(new THREE.CylinderGeometry(.09,.089,.35,10),skin,arm,0,-.35);
-    ball(arm,skin,0,-.53,0,.11);
+    if(isRen){
+      const {palm}=pepperoniHand(arm,sign);
+      palm.position.y=-.53;
+      palm.rotation.z=Math.PI;
+      palm.scale.setScalar(.32);
+    }else ball(arm,skin,0,-.53,0,.11);
     arms.push(arm);
     const leg=group(body,sign*.17,.7);
     mesh(new THREE.CylinderGeometry(.15,.14,.32,10),shorts,leg,0,-.12);
@@ -95,14 +140,19 @@ export function makeKid(scene,isRen){
     legs.push(leg);
   }
   ball(body,skin,0,1.57,.37,.047,.044,.05);
-  const smile=mesh(new THREE.TorusGeometry(.071,.014,6,12,Math.PI*.78),ink,body,0,1.52,.34);
-  smile.rotation.z=-Math.PI*.89;
+  let mouth;
   if(isRen){
+    mouth=pepperoniMouth(body);
+    mouth.position.set(0,1.429,.347);
+    mouth.scale.set(.242,.12,.66);
     ball(body,blue,0,1.97,0,.434,.27,.438);
     ball(body,gold,0,1.968,.356,.39,.053,.29);
     ball(body,gold,0,2.242,0,.073,.04,.073);
     ball(body,cream,0,2.09,.395,.091,.087,.025);
     mesh(new THREE.CylinderGeometry(.32,.32,.077,16),gold,body,0,.82);
+  }else{
+    const smile=mesh(new THREE.TorusGeometry(.071,.014,6,12,Math.PI*.78),ink,body,0,1.52,.34);
+    smile.rotation.z=-Math.PI*.89;
   }
   const ring=mesh(new THREE.RingGeometry(.56,.64,40),new THREE.MeshBasicMaterial({
     color:isRen?'#819fff':'#afffed',transparent:true,opacity:.9,depthWrite:false
@@ -116,6 +166,7 @@ export function makeKid(scene,isRen){
     const turn=angle-root.rotation.y;
     root.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*11);
     const stride=Math.min(speed/4,1),step=Math.sin(time*11)*stride;
+    if(mouth)mouth.scale.y=.114+.026*Math.sin(time*7)+stride*.028;
     body.position.y=.07*Math.abs(step)+.025*Math.sin(time*3);
     body.rotation.x=stride*.16;
     body.rotation.y=celebrate*Math.PI*2;
@@ -126,7 +177,7 @@ export function makeKid(scene,isRen){
       arms[i].rotation.z=sign*(wave && i===1 ? 2.5+.32*Math.sin(time*9) : .24+stride*.38);
     }
   }
-  return {root,pose};
+  return {root,ring,pose};
 }
 
 function makeLock(parent,face){

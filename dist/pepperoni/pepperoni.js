@@ -1,6 +1,8 @@
 import * as THREE from '../vendor/three.module.js';
 import {wallState,createState,tickPlayer,jump as jumpPlayer,RADIUS,SIDES} from './pizza.js?v=ren-1';
-import {mat,mesh,ball,pizzaToppings,makeWall,makeKid,makeKey,makeBurst} from './pizza-art.js?v=ren-1';
+import {mat,mesh,ball,pizzaToppings,makeWall,makeKid,makeKey,makeBurst} from './pizza-art.js?v=knots-1';
+import {makeNoodleShow} from './noodle-show.js?v=knots-1';
+import {TIE_SECONDS,SAVE_KEY,SPICE_URL,startBite,tieNoodle,startFlick,tickBite,freePlayer,savePizza,restorePizza} from './spaghetti.js?v=knots-1';
 const $=s=>document.querySelector(s),canvas=$('#world');
 const scene=new THREE.Scene();scene.background=new THREE.Color('#efa759');scene.fog=new THREE.Fog('#efa759',75,170);
 let renderer;try{renderer=new THREE.WebGLRenderer({canvas,antialias:true});}catch(error){$('#loading').innerHTML='<p>This pizza world needs WebGL.<br>Try a browser with hardware acceleration enabled.</p>';throw error;}
@@ -41,7 +43,7 @@ const defaultDistance=(extent=17)=>{
 const keys=new Set(),pointers=new Map();
 let yaw=0,pitch=.72,autoFrame=true,distance=defaultDistance(),drag=false,lastX=0,lastY=0,pinchDistance=0,joy={x:0,y:0},touchId=null;
 let started=false,time=0,motion=0,uiTick=1,noticeUntil=3,grip=false,boyAngle=0;
-function jump(){started=true;jumpPlayer(state);}
+function jump(){if(bite)return;started=true;jumpPlayer(state);}
 function clearControls(){keys.clear();joy={x:0,y:0};drag=false;pointers.clear();touchId=null;$('#stick').style.transform='none';}
 addEventListener('keydown',e=>{if($('#help-dialog').open||e.target.closest('summary,nav,a')||(e.code==='Space' && e.target.closest('button')))return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase());if(e.code==='Space'&&!e.repeat)jump();});addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',clearControls);document.addEventListener('visibilitychange',()=>{if(document.hidden)clearControls();});
 canvas.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===2){const p=[...pointers.values()];pinchDistance=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);}drag=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId);});canvas.addEventListener('pointermove',e=>{if(!drag)return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===2){const p=[...pointers.values()],d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);autoFrame=false;distance=THREE.MathUtils.clamp(distance-(d-pinchDistance)*.055,18,64);pinchDistance=d;}else{yaw-=(e.clientX-lastX)*.006;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-lastY)*.003,.32,1.13);}lastX=e.clientX;lastY=e.clientY;});function releasePointer(e){pointers.delete(e.pointerId);const p=[...pointers.values()][0];drag=!!p;if(p){lastX=p.x;lastY=p.y;}}canvas.addEventListener('pointerup',releasePointer);canvas.addEventListener('pointercancel',releasePointer);canvas.addEventListener('wheel',e=>{e.preventDefault();autoFrame=false;distance=THREE.MathUtils.clamp(distance+e.deltaY*.02,18,64);},{passive:false});
@@ -82,11 +84,133 @@ function tell(message,duration=2.3){
   toast.classList.add('show');
   noticeUntil=time+duration;
 }
+const bitePanel=$('#noodle-game'),targets=[...document.querySelectorAll('#noodles button')];
+const pauseButton=$('#pause-bite');
+let bite=null,show=null,leaving=false,swipe=null;
+
+function beginBite(){
+  clearControls();
+  bite=startBite();
+  show??=makeNoodleShow(targets);
+  document.body.classList.add('in-bite');
+  bitePanel.hidden=false;
+  refreshBite();
+}
+
+function refreshBite(){
+  const tying=bite.mode==='tie',playing=tying && !bite.paused;
+  const left=bite.knots.filter(age=>age===null).length;
+  const title=bite.paused?'Paused':tying?'Tie '+left+' '+(left===1?'knot':'knots')+' to escape!':
+    bite.mode==='gulp'?'Ren’s got you!':bite.mode==='escape'?'You tied Ren in knots!':'Flying to Spice World!';
+  showText($('#bite-title'),title);
+  const hint=document.body.classList.contains('compact-hud')?'Tap or swipe across the spaghetti':'Tap the spaghetti or press 1, 2, 3';
+  showText($('#bite-hint'),bite.paused?'Tap ▶ to keep playing':tying?hint:
+    bite.mode==='gulp'?'Look for the spaghetti!':bite.mode==='escape'?'Back to the pizza!':'Ren’s big pepperoni flick!');
+  $('#bite-timer').hidden=pauseButton.hidden=!tying;
+  $('#take-flick').hidden=$('#noodles').hidden=!playing;
+  pauseButton.setAttribute('aria-label',bite.paused?'Resume':'Pause');
+  showText(pauseButton,bite.paused?'▶':'Ⅱ');
+  targets.forEach((button,i)=>{
+    const tied=bite.knots[i]!==null;
+    showText(button,tied?'✓':i+1);
+    button.setAttribute('aria-pressed',String(tied));
+  });
+}
+
+function pauseBite(){
+  if(bite?.mode!=='tie')return;
+  bite.paused=!bite.paused;
+  swipe=null;
+  refreshBite();
+}
+function tie(index){
+  if(bite && tieNoodle(bite,index))refreshBite();
+}
+pauseButton.onclick=pauseBite;
+$('#take-flick').onclick=()=>{startFlick(bite);refreshBite();};
+targets.forEach((button,i)=>{
+  button.onclick=()=>tie(i);
+  button.onpointerdown=e=>{
+    swipe=e.pointerId;
+    tie(i);
+  };
+});
+bitePanel.addEventListener('pointermove',e=>{
+  if(e.pointerId!==swipe)return;
+  const i=targets.indexOf(document.elementFromPoint(e.clientX,e.clientY));
+  if(i!==-1)tie(i);
+});
+for(const event of ['pointerup','pointercancel']){
+  bitePanel.addEventListener(event,()=>{swipe=null;});
+}
+addEventListener('keydown',event=>{
+  if(!bite)return;
+  event.stopImmediatePropagation();
+  if(event.repeat)return;
+  if(event.key==='Escape')pauseBite();
+  if(['1','2','3'].includes(event.key))tie(Number(event.key)-1);
+  if(event.code==='Space'){
+    event.preventDefault();
+    if(bite.paused)pauseBite();
+    else tie(bite.knots.indexOf(null));
+  }
+},true);
+
+function returnToPizza(){
+  bite=null;
+  swipe=null;
+  leaving=false;
+  clearControls();
+  freePlayer(state);
+  document.body.classList.remove('in-bite');
+  bitePanel.hidden=true;
+  burst.pop(state.x,state.z,true);
+  tell(state.held?'You escaped! Run for a door.':'You escaped! Quick, run!',3);
+}
+function runBite(dt){
+  const mode=bite.mode;
+  if(bite.paused)dt=0;
+  tickBite(bite,dt);
+  if(bite.mode==='free'){
+    returnToPizza();
+    return;
+  }
+  if(bite.mode==='travel'){
+    if(!leaving){
+      leaving=true;
+      try{sessionStorage.setItem(SAVE_KEY,JSON.stringify(savePizza(state)));}catch{}
+      location.assign(new URL(SPICE_URL,location.href).href);
+    }
+    return;
+  }
+  if(bite.mode!==mode)refreshBite();
+  $('#time-left').style.transform='scaleX('+bite.remaining/TIE_SECONDS+')';
+  bitePanel.classList.toggle('urgent',bite.remaining<4);
+  show.render(renderer,bite,motion,dt);
+}
+
+// Browser Back can revive the actual flight frame from the page cache.
+addEventListener('pageshow',e=>{
+  if(e.persisted && leaving){
+    returnToPizza();
+    tell('Back on the pizza!');
+  }
+});
+const arrival=new URL(location.href);
+if(arrival.searchParams.get('from')==='spice'){
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(SAVE_KEY));
+    if(restorePizza(state,saved))tell('Back from Spice World!',4);
+  }catch{}
+  arrival.searchParams.delete('from');
+  history.replaceState(null,'',arrival.pathname+arrival.search+arrival.hash);
+}
+
 function playEvents(){
   if(!state.events.length)return;
   const opened=state.open.filter(Boolean).length;
   for(const event of state.events){
-    if(event==='tag')tell('Ren tagged you! Quick, run!');
+    if(event==='tag'){beginBite();return;}
     if(event==='key')tell('Pepperoni key! Head for a lock.');
     if(event==='unlock')tell(opened===4?'All four doors are open!':'Click! The door is open.');
     if(event==='escape' && opened!==4)tell('Made it! Ren stays inside.');
@@ -113,7 +237,7 @@ function updateScene(dt,wall){
   const rimDistance=Math.min(0,Math.hypot(state.x,state.z)-25.3);
   const ground=Math.max(.21,.05+Math.sqrt(Math.max(0,1.05**2-rimDistance**2)));
   boy.pose(state.x,ground+state.jumpY,state.z,boyAngle,speed,motion,dt);
-  const celebrating=Math.max(0,(r.rest-1.76)/.74);
+  const celebrating=THREE.MathUtils.clamp((r.rest-4.26)/.74,0,1);
   ren.pose(r.x,.21+Math.sin(celebrating*Math.PI)*.72,r.z,
     Math.atan2(state.x-r.x,state.z-r.z),r.speed,motion,dt,!started||r.rest>0||state.outside,celebrating);
 
@@ -146,12 +270,17 @@ function animate(){
   const sx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+joy.x;
   const sy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'))+joy.y;
   if(!paused && (sx || sy))started=true;
-  motion+=dt;
+  if(!bite?.paused)motion+=dt;
+  if(bite){
+    runBite(dt);
+    return;
+  }
   if(started && !paused){
     time+=dt;
     const input={x:sx*Math.cos(yaw)+sy*Math.sin(yaw),z:-sx*Math.sin(yaw)+sy*Math.cos(yaw)};
     grip=tickPlayer(state,dt,time,input,toppings);
     playEvents();
+    if(bite){runBite(0);return;}
   }
   const wall=wallState(time);
   updateScene(dt,wall);
@@ -159,6 +288,8 @@ function animate(){
   renderer.render(scene,camera);
 }
 addEventListener('resize',()=>{
+  show?.resize();
+  if(bite)refreshBite();
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
@@ -169,10 +300,11 @@ const readState=()=>({
   walls:wallState(time),time,ren:{...state.ren},keysHeld:state.held,
   pepperoniKeys:state.keys.filter(k=>!k.taken).map(({x,z})=>({x,z})),
   doors:SIDES.map(({axis,sign},i)=>({axis,sign,open:state.open[i]})),
-  outside:state.outside,needsKey:state.needsKey
+  outside:state.outside,needsKey:state.needsKey,
+  mode:bite?.mode??'explore',spaghetti:bite && {secondsLeft:bite.remaining,tied:bite.knots.map(a=>a!==null),paused:bite.paused}
 });
 if(document.modelContext?.registerTool){const lifecycle=new AbortController();const register=tool=>{try{Promise.resolve(document.modelContext.registerTool(tool,{signal:lifecycle.signal})).catch(()=>{});}catch{}};
-register({name:'read_pepperoni_world_state',description:'Read position, sliding velocity, jump height, walls, Ren, pepperoni keys, open doors and escape status.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true},execute:readState});
-register({name:'walk_in_pepperoni_world',description:'Move across the pizza with the same controls as WASD for up to three seconds.',inputSchema:{type:'object',properties:{direction:{type:'string',enum:['forward','back','left','right']},seconds:{type:'number',minimum:.1,maximum:3}},required:['direction','seconds'],additionalProperties:false},annotations:{readOnlyHint:false},async execute(input){const mapping={forward:'w',back:'s',left:'a',right:'d'};if(!input||!Object.hasOwn(mapping,input.direction)||!Number.isFinite(input.seconds)||input.seconds<.1||input.seconds>3)throw new Error('Choose a direction and duration from 0.1 to 3 seconds.');if($('#help-dialog').open)throw new Error('Close help first.');const key=mapping[input.direction];keys.add(key);try{await new Promise(r=>setTimeout(r,input.seconds*1000));}finally{keys.delete(key);}return readState();}});
+register({name:'read_pepperoni_world_state',description:'Read position, sliding velocity, jump height, walls, Ren, pepperoni keys, open doors, spaghetti knots and escape status.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true},execute:readState});
+register({name:'walk_in_pepperoni_world',description:'Move across the pizza with the same controls as WASD for up to three seconds.',inputSchema:{type:'object',properties:{direction:{type:'string',enum:['forward','back','left','right']},seconds:{type:'number',minimum:.1,maximum:3}},required:['direction','seconds'],additionalProperties:false},annotations:{readOnlyHint:false},async execute(input){const mapping={forward:'w',back:'s',left:'a',right:'d'};if(!input||!Object.hasOwn(mapping,input.direction)||!Number.isFinite(input.seconds)||input.seconds<.1||input.seconds>3)throw new Error('Choose a direction and duration from 0.1 to 3 seconds.');if($('#help-dialog').open||bite)throw new Error('Finish the escape game and close help first.');const key=mapping[input.direction];keys.add(key);try{await new Promise(r=>setTimeout(r,input.seconds*1000));}finally{keys.delete(key);}return readState();}});
 register({name:'jump_in_pepperoni_world',description:'Jump using the same action as the jump button.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:false},execute(){jump();return readState();}});addEventListener('pagehide',()=>lifecycle.abort(),{once:true});}
 animate();$('#loading').style.opacity='0';setTimeout(()=>$('#loading').remove(),600);

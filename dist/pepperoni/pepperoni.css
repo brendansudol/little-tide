@@ -81,3 +81,55 @@ dialog p { font-size:15px }
   .pepperoni-world .score { top:calc(16px + env(safe-area-inset-top)); left:59% }
 
 }
+
+/* The noodle buttons ride on their 3D tomatoes, including in portrait mode. */
+.pepperoni-world.in-bite :is(header,footer,#mobile-controls,.minimap,#ren-label,.score) { display:none }
+#noodle-game {
+  position:fixed; inset:0; touch-action:none; user-select:none; -webkit-user-select:none;
+  text-align:center; color:#561e12; --unit:var(--noodle-unit,40px);
+}
+.bite-caption {
+  position:absolute; left:50%; bottom:calc(50% + var(--unit)*5);
+  transform:translateX(-50%); width:min(90%,490px);
+}
+.bite-caption h2 {
+  margin:0; font:800 clamp(22px,4.6vh,38px)/1 Outfit,sans-serif;
+  letter-spacing:-.035em; text-shadow:0 1px #ffe294;
+}
+.bite-caption p { margin:4px 0 0; font-weight:700; font-size:clamp(13px,2vh,17px) }
+#bite-timer {
+  margin:7px auto 0; width:min(280px,80%); background:#7a331b; border-radius:32px;
+  padding:3px; box-shadow:0 1px #ffdd84;
+}
+#time-left { height:7px; background:#7cf3be; border-radius:8px; transform-origin:left }
+#noodle-game.urgent #time-left { background:#ff6449 }
+#noodles button {
+  position:absolute; transform:translate(-50%,-50%); width:max(50px,var(--unit)*1.95);
+  height:max(54px,var(--unit)*1.6); touch-action:none; background:transparent; border:0;
+  color:white; text-shadow:0 2px 3px #6f1b14; padding:0;
+  font:800 max(17px,var(--unit)*.57)/1 Outfit,sans-serif; border-radius:40%;
+}
+#noodles button::before { content:''; position:absolute; inset:calc(var(--unit)*-1.6) 0 0 }
+#noodles button:focus-visible { outline:3px solid #affffe }
+#noodles button[aria-pressed=true] { cursor:default; font-size:max(13px,var(--unit)*.43) }
+#pause-bite,#take-flick {
+  position:absolute; background:#fff5d9; border:2px solid #fffbe9; border-radius:28px;
+  font-weight:700; min-height:44px; box-shadow:0 4px 0 #85361670;
+}
+#pause-bite { right:calc(16px + env(safe-area-inset-right)); top:calc(14px + env(safe-area-inset-top)); width:44px; font-size:18px }
+#take-flick { left:50%; transform:translateX(-50%); top:calc(50% + var(--unit)*4.82); padding:9px 19px; white-space:nowrap; font-size:14px }
+#take-flick:hover,#pause-bite:hover { background:white }
+@media(max-aspect-ratio:4/5) {
+  .bite-caption { bottom:calc(50% + var(--unit)*5.6) }
+  .bite-caption h2 { font-size:clamp(22px,7.8vw,36px) }
+  .bite-caption p { font-size:clamp(13px,3.7vw,18px); margin-top:8px }
+  #bite-timer { margin-top:13px }
+  #take-flick { top:calc(50% + var(--unit)*5.65) }
+}
+@media(max-height:600px) {
+  .bite-caption p { display:none }
+  .bite-caption h2 { font-size:clamp(16px,5.1vh,26px) }
+  #bite-timer { margin-top:3px; width:180px; padding:2px }
+  #time-left { height:4px }
+  #take-flick { top:auto; bottom:calc(6px + env(safe-area-inset-bottom)); padding:6px 16px; font-size:12px }
+}
