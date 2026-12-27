@@ -82,7 +82,7 @@ dialog p { font-size:15px }
 
 }
 
-/* The noodle buttons ride on their 3D tomatoes, including in portrait mode. */
+/* The loop guides follow their 3D tomatoes, including in portrait mode. */
 .pepperoni-world.in-bite :is(header,footer,#mobile-controls,.minimap,#ren-label,.score) { display:none }
 #noodle-game {
   position:fixed; inset:0; touch-action:none; user-select:none; -webkit-user-select:none;
@@ -103,15 +103,28 @@ dialog p { font-size:15px }
 }
 #time-left { height:7px; background:#7cf3be; border-radius:8px; transform-origin:left }
 #noodle-game.urgent #time-left { background:#ff6449 }
-#noodles button {
-  position:absolute; transform:translate(-50%,-50%); width:max(50px,var(--unit)*1.95);
-  height:max(54px,var(--unit)*1.6); touch-action:none; background:transparent; border:0;
-  color:white; text-shadow:0 2px 3px #6f1b14; padding:0;
-  font:800 max(17px,var(--unit)*.57)/1 Outfit,sans-serif; border-radius:40%;
+#noodles { position:absolute; inset:0; cursor:crosshair; touch-action:none }
+#noodles svg { position:absolute; inset:0; pointer-events:none; filter:drop-shadow(0 1px 2px #612513) }
+.tomato {
+  position:absolute; transform:translate(-50%,-50%); width:max(44px,var(--unit)*1.82);
+  aspect-ratio:1; display:grid; place-items:center; pointer-events:none;
+  color:white; text-shadow:0 2px 3px #6f1b14;
+  font:800 max(17px,var(--unit)*.57)/1 Outfit,sans-serif;
 }
-#noodles button::before { content:''; position:absolute; inset:calc(var(--unit)*-1.6) 0 0 }
-#noodles button:focus-visible { outline:3px solid #affffe }
-#noodles button[aria-pressed=true] { cursor:default; font-size:max(13px,var(--unit)*.43) }
+.tomato:not(.tied)::before,.tomato:not(.tied)::after {
+  content:""; position:absolute; border-radius:50%; inset:0;
+  filter:drop-shadow(0 1px 2px #5d220c);
+}
+.tomato:not(.tied)::before { border:2px dashed #fff4c1 }
+.tomato:not(.tied)::after {
+  background:radial-gradient(circle at 50% 4px,#fff 0 2px,#ffbf30 2px 4px,transparent 4.5px);
+  inset:-3px;
+}
+@media(prefers-reduced-motion:no-preference) {
+  .tomato:not(.tied)::after { animation:show-loop 2.3s linear infinite }
+  @keyframes show-loop { to { transform:rotate(360deg) } }
+}
+.tomato.tied { font-size:max(13px,var(--unit)*.43) }
 #pause-bite,#take-flick {
   position:absolute; background:#fff5d9; border:2px solid #fffbe9; border-radius:28px;
   font-weight:700; min-height:44px; box-shadow:0 4px 0 #85361670;
@@ -121,7 +134,7 @@ dialog p { font-size:15px }
 #take-flick:hover,#pause-bite:hover { background:white }
 @media(max-aspect-ratio:4/5) {
   .bite-caption { bottom:calc(50% + var(--unit)*5.6) }
-  .bite-caption h2 { font-size:clamp(22px,7.8vw,36px) }
+  .bite-caption h2 { font-size:clamp(20px,6.3vw,33px) }
   .bite-caption p { font-size:clamp(13px,3.7vw,18px); margin-top:8px }
   #bite-timer { margin-top:13px }
   #take-flick { top:calc(50% + var(--unit)*5.65) }

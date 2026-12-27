@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.module.js';
 import {wallState,createState,tickPlayer,jump as jumpPlayer,RADIUS,SIDES} from './pizza.js?v=ren-1';
 import {mat,mesh,ball,pizzaToppings,makeWall,makeKid,makeKey,makeBurst} from './pizza-art.js?v=knots-1';
 import {makeNoodleShow} from './noodle-show.js?v=knots-1';
+import {setupLoops} from './noodle-loops.js?v=loops-1';
 import {TIE_SECONDS,SAVE_KEY,SPICE_URL,startBite,tieNoodle,startFlick,tickBite,freePlayer,savePizza,restorePizza} from './spaghetti.js?v=knots-1';
 const $=s=>document.querySelector(s),canvas=$('#world');
 const scene=new THREE.Scene();scene.background=new THREE.Color('#efa759');scene.fog=new THREE.Fog('#efa759',75,170);
@@ -84,9 +85,14 @@ function tell(message,duration=2.3){
   toast.classList.add('show');
   noticeUntil=time+duration;
 }
-const bitePanel=$('#noodle-game'),targets=[...document.querySelectorAll('#noodles button')];
+const bitePanel=$('#noodle-game'),targets=[...document.querySelectorAll('#noodles .tomato')];
 const pauseButton=$('#pause-bite');
-let bite=null,show=null,leaving=false,swipe=null;
+let bite=null,show=null,leaving=false;
+const loops=setupLoops($('#noodles'),targets,index=>{
+  if(bite && tieNoodle(bite,index))refreshBite();
+},()=>{
+  showText($('#bite-hint'),'Keep drawing all the way around!');
+});
 
 function beginBite(){
   clearControls();
@@ -98,67 +104,48 @@ function beginBite(){
 }
 
 function refreshBite(){
+  loops.clear();
   const tying=bite.mode==='tie',playing=tying && !bite.paused;
   const left=bite.knots.filter(age=>age===null).length;
-  const title=bite.paused?'Paused':tying?'Tie '+left+' '+(left===1?'knot':'knots')+' to escape!':
+  const title=bite.paused?'Paused':tying?'Circle '+left+' '+(left===1?'tomato':'tomatoes')+' to escape!':
     bite.mode==='gulp'?'Ren’s got you!':bite.mode==='escape'?'You tied Ren in knots!':'Flying to Spice World!';
   showText($('#bite-title'),title);
-  const hint=document.body.classList.contains('compact-hud')?'Tap or swipe across the spaghetti':'Tap the spaghetti or press 1, 2, 3';
+  const hint=document.body.classList.contains('compact-hud')?'Draw a loop around each tomato':'Draw each loop or trace it with ↑ → ↓ ← ↑';
   showText($('#bite-hint'),bite.paused?'Tap ▶ to keep playing':tying?hint:
     bite.mode==='gulp'?'Look for the spaghetti!':bite.mode==='escape'?'Back to the pizza!':'Ren’s big pepperoni flick!');
   $('#bite-timer').hidden=pauseButton.hidden=!tying;
   $('#take-flick').hidden=$('#noodles').hidden=!playing;
   pauseButton.setAttribute('aria-label',bite.paused?'Resume':'Pause');
   showText(pauseButton,bite.paused?'▶':'Ⅱ');
-  targets.forEach((button,i)=>{
+  targets.forEach((target,i)=>{
     const tied=bite.knots[i]!==null;
-    showText(button,tied?'✓':i+1);
-    button.setAttribute('aria-pressed',String(tied));
+    showText(target,tied?'✓':i+1);
+    target.classList.toggle('tied',tied);
+    target.setAttribute('aria-label','Tomato '+(i+1)+(tied?', knot tied':', draw a loop'));
   });
 }
 
 function pauseBite(){
   if(bite?.mode!=='tie')return;
   bite.paused=!bite.paused;
-  swipe=null;
   refreshBite();
-}
-function tie(index){
-  if(bite && tieNoodle(bite,index))refreshBite();
 }
 pauseButton.onclick=pauseBite;
 $('#take-flick').onclick=()=>{startFlick(bite);refreshBite();};
-targets.forEach((button,i)=>{
-  button.onclick=()=>tie(i);
-  button.onpointerdown=e=>{
-    swipe=e.pointerId;
-    tie(i);
-  };
-});
-bitePanel.addEventListener('pointermove',e=>{
-  if(e.pointerId!==swipe)return;
-  const i=targets.indexOf(document.elementFromPoint(e.clientX,e.clientY));
-  if(i!==-1)tie(i);
-});
-for(const event of ['pointerup','pointercancel']){
-  bitePanel.addEventListener(event,()=>{swipe=null;});
-}
 addEventListener('keydown',event=>{
   if(!bite)return;
   event.stopImmediatePropagation();
   if(event.repeat)return;
   if(event.key==='Escape')pauseBite();
-  if(['1','2','3'].includes(event.key))tie(Number(event.key)-1);
-  if(event.code==='Space'){
+  if(event.key.startsWith('Arrow') && bite.mode==='tie' && !bite.paused){
     event.preventDefault();
-    if(bite.paused)pauseBite();
-    else tie(bite.knots.indexOf(null));
+    loops.arrow(event.key);
   }
 },true);
 
 function returnToPizza(){
   bite=null;
-  swipe=null;
+  loops.clear();
   leaving=false;
   clearControls();
   freePlayer(state);
